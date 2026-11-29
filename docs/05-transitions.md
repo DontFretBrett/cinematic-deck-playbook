@@ -125,7 +125,8 @@ Durations are from the reference deck.
 - The mix happens between 12% and 88% of the cut, smoothstepped.
 - Optional warm flash, `flash · exp(−((p − 0.5)/0.13)²)`, set per scene as `push: { flash: .2 }`.
 - With reduced motion: no blur, no flash, a calm dissolve.
-- **Rule: a crossfade reads as travel when the cameras move and the blur peaks mid-cut.** From [13](13-lessons-from-a-12-scene-film.md).
+- The blur's 14 taps are offset by a per-pixel random amount, which turns visible ghost copies into fine noise the grain hides (from [14](14-lessons-from-an-interactive-film.md)).
+- **Rule: a crossfade reads as travel when the cameras move and the blur peaks mid-cut.** From [13](13-lessons-from-a-12-scene-film.md). Scenes built on `createStage` get the camera move without writing it.
 
 ### fade (0.7 s)
 `mix(A, B, smoothstep(0, 1, p))`. Used for the first scene and for jumps. Not "linked": scenes do not co-animate.

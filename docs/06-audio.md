@@ -137,6 +137,21 @@ For a video or a deck on autoplay, a few more rules from the film in [12](12-les
 
 The starter kit's sound is real-time only; `npm run film` exports a silent video.
 
+## The live alternative: two primitives
+
+The interactive film in [14](14-lessons-from-an-interactive-film.md) renders nothing ahead of time. Two functions built on live nodes cover every effect:
+
+- `blip(type, freq, gain, dur, { f2 })`: an oscillator with an optional pitch glide and a fast-attack, exponential-decay envelope;
+- `burst(filterType, freq, Q, gain, dur, { f2 })`: looped noise through one filter with an optional sweep.
+
+A key press is a band-passed burst plus a low blip; a bell is four blips at inharmonic ratios (1, 2.76, 5.4, 8.93); a shatter is a high-passed burst plus twelve random pings. It is less controllable than offline rendering (no sample-exact layering, randomness is not seeded) and far less code.
+
+Two scene controls from the same film are worth having in any engine:
+
+- **`audio.freeze(true)`** drops the bed to silence in a few milliseconds, for a "time stops" moment. The starter kit has it.
+- **`audio.set('intensity', x)`** lets a scene drive its bed's brightness, level and note range from one number as the picture accelerates.
+
+
 ## Smallest viable version
 
 This is what the starter kit implements (`src/engine/audio.js`):

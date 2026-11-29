@@ -1,14 +1,14 @@
 // Scene 4 — ordinary three.js meshes inside the same pipeline.
-// Also: arriving through the `push` transition by dollying the camera with s.enter, and framing that
-// adapts to phone screens with fitCamera (wider lens when narrow, lens shift beside the headline).
+// It uses createStage (engine/stage.js), which supplies the camera travel on enter and exit, framing
+// for any screen shape, pointer parallax, the MSAA HDR target and the post pass. The scene only builds
+// its world and poses the camera.
 // Shows: an InstancedMesh posed from a closed-form function of (cell, time, beat) — no simulation
 // state, so Back and jumping just work — rendered into an MSAA HDR target with a depth buffer,
 // then through the same post pass. Also: text that follows a projected 3D point.
 
 import * as THREE from 'three';
-import { createPost } from '../engine/post.js';
+import { createStage } from '../engine/stage.js';
 import { ease, mix } from '../engine/math.js';
-import { fitCamera, dolly } from '../engine/camera.js';
 
 const G = 44; // grid is G x G
 
@@ -24,12 +24,9 @@ export default {
   ],
   create(ctx) {
     const { gfx } = ctx;
-    const hdr = gfx.target({ type: THREE.HalfFloatType, depth: true, samples: 4 });
-    const post = createPost(ctx);
-
-    const scene = new THREE.Scene();
+    const stage = createStage(ctx, { fov: 32, fit: 0.5, shiftY: -0.08, travel: 14, clear: 0x05060a, far: 200 });
+    const { scene, cam } = stage;
     scene.fog = new THREE.Fog(0x05060a, 34, 78); // far columns sink into the background instead of ending at an edge
-    const cam = new THREE.PerspectiveCamera(32, 16 / 9, 0.1, 200);
     const geo = new THREE.BoxGeometry(0.82, 1, 0.82); geo.translate(0, 0.5, 0); // scale from the base
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05 });
     const mesh = new THREE.InstancedMesh(geo, mat, G * G);
@@ -47,7 +44,6 @@ export default {
     let dim = 0;
 
     return {
-      resize() { fitCamera(cam, gfx, { fov: 32, fit: 0.5, shiftY: -0.08 }); },
       update(s) {
         const rise = s.k(0, 0, 2.2, ease.out3) * mix(0.25, 1, ease.out3(s.enter));
         const pulse = s.at(1), wave = s.k(1, 0, 1), calm = s.k(2, 0, 1.6);
@@ -66,16 +62,14 @@ export default {
         }
         mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
 
-        const a = s.t * 0.06 + 0.7 + s.mouse.x * 0.08, d = mix(46, 38, s.k(1, 0, 3));
-        cam.position.set(Math.sin(a) * d, 17 - s.mouse.y * 1.5, Math.cos(a) * d);
-        cam.lookAt(0, 1.5, 0); cam.updateMatrixWorld();
-        // Arrive from further back while the push transition runs (less travel with reduced motion).
-        dolly(cam, -(ctx.reduced ? 4 : 14) * (1 - ease.out3(s.enter)));
-        fitCamera(cam, gfx, { fov: 32, fit: 0.5, shiftY: -0.08 });
+        // Just the pose. The stage adds the arrival, the exit, parallax and the framing at draw time.
+        const a = s.t * 0.06 + 0.7, d = mix(46, 38, s.k(1, 0, 3));
+        cam.position.set(Math.sin(a) * d, 17, Math.cos(a) * d);
+        cam.lookAt(0, 1.5, 0);
 
-        // Pin a label to the tallest column: project the 3D point, convert clip space → design units.
-        v.set(px, peak + 0.6, pz).project(cam);
-        tag.x = ctx.view.x0 + (v.x * 0.5 + 0.5) * ctx.view.w; tag.y = ctx.view.y0 + (-v.y * 0.5 + 0.5) * ctx.view.h;
+        // Pin a label to the tallest column.
+        const at = stage.project(v.set(px, peak + 0.6, pz));
+        tag.x = at.x; tag.y = at.y;
         tag.alpha = wave * (1 - calm) * Math.min(1, peak / 3);
 
         head.animate((g, fx) => { const t = ease.out4(Math.min(1, Math.max(0, (s.at(0) - g.n * 0.025) / 0.8))); fx.dy = (1 - t) * g.size * 1.3; fx.clip = 1; });
@@ -86,9 +80,7 @@ export default {
         s.cue('end', s.at(2) > 0.4, () => ctx.sfx('chime', { gain: 0.7, pitch: 0.75 }));
       },
       render(target, s) {
-        gfx.clear(hdr, 0x05060a);
-        gfx.r.render(scene, cam);
-        post.render(hdr, target, { bloom: 0.7, threshold: 1.1, exposure: mix(1, 0.45, dim), vignette: 0.45, grain: 0.04, contrast: 1.08, time: s.t });
+        stage.render(target, s, { bloom: 0.7, threshold: 1.1, exposure: mix(1, 0.45, dim), vignette: 0.45, grain: 0.04, contrast: 1.08 });
         layer.render(target);
       },
     };

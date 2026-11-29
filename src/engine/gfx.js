@@ -22,6 +22,7 @@ export function createGfx(canvas, { headless = false } = {}) {
   });
   if (!r.capabilities.isWebGL2) throw new Error('WebGL 2 required');
   r.autoClear = false;
+  r.info.autoReset = false; // the deck resets it once per frame, so info.render.calls counts the whole frame
   r.toneMapping = THREE.NoToneMapping; // tone mapping happens in our own post pass
   const gl = r.getContext();
   gl.getExtension('EXT_color_buffer_float');

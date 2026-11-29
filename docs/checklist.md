@@ -27,6 +27,7 @@
 - [ ] Jumping from the overview to any scene looks right.
 - [ ] Reloading returns to the same scene and beat.
 - [ ] One-shot sounds use `s.cue` and do not fire on Back or during warm-up.
+- [ ] `deck.state().errors` is empty after a full walk-through (the smoke test checks this).
 - [ ] Any internal state is reseeded in `enter`.
 - [ ] `npm run motion` reports no determinism drift: a frame rendered alone matches the same frame in sequence.
 - [ ] Every optional pass and every read of its output are gated by the same function.
@@ -55,6 +56,7 @@
 - [ ] Every beat has a `caption` for screen readers.
 - [ ] With `?reduced`, camera travel is short and nothing zoom-blurs or flashes.
 - [ ] The on-screen controls work by tap; swipe right goes back.
+- [ ] On interactive beats a tap does not advance, Next lights up after the viewer plays, and the scene resets its viewer state in `enter()`.
 - [ ] Text is sharp at the presentation resolution.
 
 ## Performance

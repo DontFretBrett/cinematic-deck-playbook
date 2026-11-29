@@ -1,7 +1,9 @@
 // Scene 3 — a ray-marched 3D scene in a fullscreen fragment shader.
 // Shows: SDF modelling with smooth union, soft shadows, HDR emission → bloom, step count scaled by
 // the quality factor s.q, a camera that co-animates with the incoming transition (s.enter),
-// and the post stack being dialled in by a beat so you can see what it contributes.
+// the post stack being dialled in by a beat so you can see what it contributes, and an interactive
+// beat: on beat 2 the viewer can drag to orbit. While a beat is interactive, taps go to the scene
+// instead of advancing; Next (button or key) moves on.
 
 import * as THREE from 'three';
 import { NOISE, SDF, COLOR } from '../engine/glsl.js';
@@ -12,7 +14,7 @@ export default {
   id: 'shader',
   title: 'Every pixel is a function',
   enterWith: 'iris',
-  beats: [{ dur: 2, delay: 0.9, hold: 3, caption: 'Every pixel is a function: one sphere, drawn by a shader.' }, { dur: 3, hold: 4, caption: 'Beats drive uniforms: the sphere splits into six.' }, { dur: 2.5, hold: 4, caption: 'Post makes it film: bloom, grain and vignette fade in.' }],
+  beats: [{ dur: 2, delay: 0.9, hold: 3, caption: 'Every pixel is a function: one sphere, drawn by a shader.' }, { dur: 3, hold: 4, interactive: true, caption: 'Beats drive uniforms: the sphere splits into six. Drag to look around.' }, { dur: 2.5, hold: 4, caption: 'Post makes it film: bloom, grain and vignette fade in.' }],
   notes: [
     'No models were loaded. This is one fragment shader marching a distance field.',
     'A beat feeds a uniform. Here one number, "spread", pulls a single sphere apart into six.',
@@ -75,20 +77,25 @@ export default {
       }`, { uSpread: 0, uSteps: 80, uOrbit: 0, uDolly: 6, uMouse: [0, 0] });
 
     const head = ctx.text('Every pixel is a function.', { x: 140, y: 150, size: 84, font: 'display', tracking: -0.02 });
-    const line2 = ctx.text('Beats drive uniforms.', { x: 144, y: 262, size: 40, font: 'body', color: '#b9c2d6' });
+    const line2 = ctx.text('Beats drive uniforms. Drag to look around.', { x: 144, y: 262, size: 40, font: 'body', color: '#b9c2d6' });
     const line3 = ctx.text('Post makes it film.', { x: 144, y: 262, size: 40, font: 'body', color: '#ffb08a' });
     const layer = ctx.overlay().add(head, line2, line3);
-    let finish = 0;
+    let finish = 0, yaw = 0, pitch = 0, yawTo = 0, pitchTo = 0;
 
     return {
+      enter() { yaw = pitch = yawTo = pitchTo = 0; },   // the viewer's changes do not outlive the visit
+      pointer(e) {
+        if (e.type === 'move' && e.drag) { yawTo -= e.dx * 0.006; pitchTo = Math.min(0.9, Math.max(-0.25, pitchTo + e.dy * 0.004)); ctx.interacted(); }
+      },
       update(s) {
+        const f = 1 - Math.exp(-s.dt * 10); yaw += (yawTo - yaw) * f; pitch += (pitchTo - pitch) * f; // ease after the finger
         const enter = ease.out3(s.enter);
         march.set({
           uSpread: s.k(1, 0, 3, (t) => ease.spring(t, 1.4, 4.5)),
           uSteps: Math.round(96 * (0.6 + 0.4 * s.q)),
-          uOrbit: s.t * 0.12 + 0.6,
+          uOrbit: s.t * 0.12 + 0.6 + yaw,
           uDolly: mix(3.4, 6.2, enter), // start close and pull back as the iris opens
-          uMouse: [s.mouse.x, s.mouse.y],
+          uMouse: [s.mouse.x, s.mouse.y - pitch / 0.15],
         });
         march.u.uTime.value = s.t;
         finish = s.k(2, 0, 2);

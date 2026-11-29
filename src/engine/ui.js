@@ -73,6 +73,23 @@ export function attachUI(deck, scenes) {
   // Autoplay progress: a hairline that fills over the current beat.
   (function tick() { const i = deck.info(); prog.style.transform = `scaleX(${i.autoProgress.toFixed(3)})`; prog.style.opacity = i.auto ? 1 : 0; requestAnimationFrame(tick); })();
 
+  // Back / Next you can tap, one tick per scene, and a quiet pulse on Next when the current beat has
+  // played out (or as soon as the viewer has played with an interactive one): the deck says when to move on.
+  const nav = el('nav');
+  const mk = (cls, label, glyph, fn) => { const b = document.createElement('button'); b.className = 'nb ' + cls; b.setAttribute('aria-label', label); b.title = label; b.textContent = glyph; b.addEventListener('click', (e) => { e.stopPropagation(); deck.audio.unlock(); fn(); }); return b; };
+  const bBack = mk('back', 'Back (←)', '‹', () => deck.back()), bNext = mk('next', 'Next (→)', '›', () => deck.advance());
+  const ticks = el('ticks'); scenes.forEach(() => ticks.append(document.createElement('i')));
+  nav.append(bBack, ticks, bNext);
+  if (!clean) ui.append(nav);
+  function syncNav() {
+    const i = deck.info();
+    [...ticks.children].forEach((t, k) => { t.className = k === i.index ? 'now' : k < i.index ? 'done' : ''; });
+    bBack.disabled = i.index === 0 && i.beat === 0;
+    bNext.disabled = i.index === i.count - 1 && i.beat === i.beats - 1;
+    bNext.classList.toggle('call', !bNext.disabled && (i.interactive ? i.touched : i.ready) && !i.auto);
+  }
+  setInterval(syncNav, 250); deck.on('move', syncNav); deck.on('interact', syncNav);
+
   // A first-run hint that leaves on its own, or on the first move.
   const hint = el('hint'); hint.textContent = 'Tap or press → to advance · A plays it by itself · ? for keys';
   let hintTimer = 0;
@@ -119,6 +136,9 @@ export function attachUI(deck, scenes) {
 
   function onKey(e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;          // typing in a scene's panel
+    if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;             // the button handles its own click
     deck.audio.unlock();
     const k = e.key;
     if (over) { if (k === 'Escape' || k === 'o' || k === 'O') { toggleOver(); e.preventDefault(); } return; } // let the buttons handle focus + Enter
@@ -138,16 +158,34 @@ export function attachUI(deck, scenes) {
 
   // Pointer: tap = next, horizontal swipe = next / back, right-click = back.
   const canvas = deck.gfx.r.domElement;
+  // On an interactive scene or beat the pointer belongs to the scene (drag, tap, wheel) and Next is
+  // the button or a key. The scene gets down / move / up / tap / wheel through deck.pointer().
   let down = null;
-  canvas.addEventListener('pointerdown', (e) => { deck.audio.unlock(); down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
-  canvas.addEventListener('pointerup', (e) => {
-    if (!down || e.button !== 0) return;
-    const dx = e.clientX - down.x, dy = e.clientY - down.y, quick = performance.now() - down.t < 600;
-    if (Math.hypot(dx, dy) < 12 && quick) deck.advance();
-    else if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) (dx < 0 ? deck.advance : deck.back)();
-    down = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    deck.audio.unlock();
+    down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), id: e.pointerId, moved: 0, mine: deck.interactive() };
+    if (down.mine) { try { canvas.setPointerCapture(e.pointerId); } catch {} deck.pointer('down', e); }
   });
-  canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); deck.back(); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (down && e.pointerId === down.id) {
+      const dx = e.clientX - down.lx, dy = e.clientY - down.ly; down.lx = e.clientX; down.ly = e.clientY; down.moved += Math.abs(dx) + Math.abs(dy);
+      if (down.mine) deck.pointer('move', e, { dx, dy, drag: true });
+    } else if (e.pointerType === 'mouse') deck.pointer('move', e, { drag: false });
+  });
+  const release = (e) => {
+    if (!down || e.pointerId !== down.id) return;
+    const d = down; down = null;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y, tap = d.moved < 12 && performance.now() - d.t < 600;
+    if (d.mine) { deck.pointer('up', e); if (tap && e.type === 'pointerup') deck.pointer('tap', e); return; }
+    if (e.type === 'pointercancel' || e.button !== 0) return;
+    if (tap) deck.advance();
+    else if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) (dx < 0 ? deck.advance : deck.back)();
+  };
+  canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('wheel', (e) => { deck.pointer('wheel', e, { dz: e.deltaY }); }, { passive: true });
+  canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!deck.interactive()) deck.back(); });
+  // After a mouse click on any control, give focus back: otherwise Space would press that button again.
+  ui.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && e.detail > 0 && !over) b.blur(); });
 
   // Hide the cursor when it has been still for a moment.
   let idle = 0;

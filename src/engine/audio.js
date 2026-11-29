@@ -188,6 +188,8 @@ export function makeAudio() {
         if (!d.reverse && d.name === 'iris') api.hit('chime', { gain: 0.5, when: d.dur * 0.35, wet: 0.5 });
       }
     }),
+    /** Cut the bed to silence in a few milliseconds (a "time stops" moment), or bring it back. */
+    freeze: safe((on) => { if (bed) { const t = ac.currentTime; bed.gain.cancelScheduledValues(t); bed.gain.setTargetAtTime(on ? 0 : 0.5, t, on ? 0.006 : 0.4); } }),
     update() {},
   };
   return api;

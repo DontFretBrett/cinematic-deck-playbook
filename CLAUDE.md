@@ -36,7 +36,9 @@ npm run film -- --sub 8           # frame-exact video → dist/deck.mp4 (+ a 2 f
 - Numbers shown on screen come from one data object that the geometry also reads.
 - Give every beat a `caption` (one plain sentence) for screen readers.
 - Read `ctx.reduced`: with reduced motion, travel less and skip blur and flashes.
-- Frame 3D cameras with `fitCamera()` so phones held upright still see the subject; check with `npm run shoot -- --size 390x844`.
+- Mesh scenes: build on `createStage()` (`src/engine/stage.js`). Pose the camera in `update`; the stage adds arrival/exit travel, framing for phones, parallax and post. Check phones with `npm run shoot -- --size 390x844`. (Shader scenes that own their camera use `fitCamera()` directly.)
+- Interactive scenes or beats: set `interactive: true`, implement `pointer(e, s)`, call `ctx.interacted()` when the viewer does something, and reset viewer state in `enter()`. Use `ctx.panel()` for DOM controls.
+- Scale particle and instance counts with `ctx.n(count)`; use `s.portrait` for a second layout on upright phones.
 - One-shot sounds and events go through `s.cue(name, condition, fn)`.
 - Author timelines in seconds inside a beat. Stagger with an offset per item.
 - Shade in linear light into a HalfFloat target, finish with `createPost(ctx).render(...)`, draw text overlays after post. Flat graphic scenes may write display colour directly and skip post.

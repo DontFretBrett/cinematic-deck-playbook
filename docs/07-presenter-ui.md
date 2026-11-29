@@ -35,6 +35,13 @@ A first-run hint ("Tap or press → to advance · A plays it by itself · ? for 
 
 `?clean` hides both, for recording or presenting from a laptop.
 
+## Back, Next and knowing when to move on
+
+Bottom left: Back and Next buttons with one tick per scene between them. Next pulses gently once the current beat has played out, or, on an interactive beat, as soon as the viewer has touched the scene. A viewer following a link never has to guess whether more is coming.
+
+On an interactive scene or beat the pointer belongs to the scene, so a tap does not advance; Next (button or key) does. Three small rules keep keys and controls from fighting: Space or Enter on a focused button is left to the button; keys typed into a scene's text field are ignored by navigation; and a button gives up focus after a mouse click, so the next Space does not press it again.
+
+
 ## Captions for screen readers
 
 The picture is a canvas, so a screen reader hears nothing unless the page says it. Give each beat a `caption` (one plain sentence describing what changes); when a beat arrives, the scene title (on arrival) and caption go to a visually hidden `aria-live="polite"` region.

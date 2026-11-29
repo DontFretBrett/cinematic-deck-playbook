@@ -11,8 +11,9 @@ export function createView() {
     pw: 2, ph: 2,   // pixel size of the drawing buffer
     ppu: 1,         // pixels per design unit
     x0: 0, y0: 0, x1: 1920, y1: 1080, w: 1920, h: 1080,
+    aspect: 16 / 9, portrait: false, // portrait: a phone held upright; scenes may switch to a second layout
     resize(pw, ph) {
-      v.pw = pw; v.ph = ph;
+      v.pw = pw; v.ph = ph; v.aspect = pw / ph; v.portrait = v.aspect < 0.85;
       v.ppu = Math.min(pw / v.W, ph / v.H);
       v.w = pw / v.ppu; v.h = ph / v.ppu;
       v.x0 = (v.W - v.w) / 2; v.x1 = v.x0 + v.w;

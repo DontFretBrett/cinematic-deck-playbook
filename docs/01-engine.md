@@ -21,6 +21,7 @@ export default {
       render(target, s) {},    // run the pass chain into `target`
       exit(s) {}, resize() {},
       portal(s) {},            // optional hook for transitions (see 05)
+      pointer(e, s) {},        // optional: pointer events while the scene or beat is `interactive`
     };
   },
 };
@@ -48,6 +49,36 @@ Renderer flags, and why:
 | float colour-buffer extensions | HDR half-float targets. |
 
 In the reference deck, uniform values that are already `{ value }` objects are passed through untouched, so several materials can share one uniform object: write it once, every shader sees it. Scenes keep one dictionary of shared uniforms and spread it into every material.
+
+## A stage for mesh scenes
+
+Shader scenes need to own their render chain. Mesh scenes mostly do not, so `createStage(ctx, { fov, fit, travel, … })` (`src/engine/stage.js`) gives them the standard one: a `scene`, a `cam`, an MSAA HDR target and the post pass. The scene poses the camera in `update` and calls `stage.render(target, s, postSettings)`.
+
+At draw time the stage adds what every 3D scene wants and undoes it afterwards, so the scene's pose is never disturbed:
+
+- arrival and exit travel along the view axis, with a slightly widening lens, driven by `s.enter` and `s.exit`;
+- framing for the current screen shape (`fitCamera`);
+- a little pointer parallax, off while a scene is interactive;
+- a quarter of all that with reduced motion.
+
+`stage.project(worldPoint)` returns design-space coordinates for pinning text; `stage.ray(e)` returns a ray for picking.
+
+## Interactive scenes and beats
+
+Mark a scene, or a single beat, `interactive: true` and give the instance a `pointer(e, s)` method. While it is current (and no transition is running):
+
+- the pointer belongs to the scene: it receives `down`, `move` (with `dx`, `dy`, `drag`), `up`, `tap` and `wheel`, each with `nx, ny` (−1..1) and `x, y` (design units);
+- taps and swipes do not navigate; the Next button and the keys do;
+- `ctx.interacted()` tells the deck the viewer has played, which lights up Next.
+
+`ctx.panel(html)` creates a DOM layer for real controls (a slider, a text field). The deck shows it only while its scene is on screen.
+
+Viewer changes must not outlive the visit: reset them in `enter()`, so seeking and audits stay deterministic.
+
+## When a scene breaks
+
+A scene whose `create` throws is replaced by a plain card naming it, and the deck carries on. Errors thrown from `update`, `render` or `pointer` are caught per scene and logged once. `deck.state().errors` lists them, and the smoke test fails on any.
+
 
 ## Ownership and parking
 
@@ -127,7 +158,9 @@ And for playing the deck in fixed time steps (motion audits, video export):
 - `deck.begin(sceneId, beat)` puts a scene at the very start of a beat; `deck.beginTransition(sceneId)` arms the transition into it.
 - `deck.tick(dt)` advances time and draws; `deck.advance()` moves to the next beat.
 - `deck.frame(dt, { sub, shutter })` renders one output frame from `sub` sub-frames averaged in linear light while the shutter is open: motion blur for video.
-- `deck.state()` reports scene, beat, progress and whether a transition is running.
+- `deck.state()` reports scene, beat, progress, whether a transition is running, and health: `quality`, `ms` (smoothed frame time), `calls` (draw calls in the last frame), `mobile`, `reduced`, `errors`.
+
+Under automation (`navigator.webdriver`) or with `?test`, the quality governor stands down so screenshots are never taken mid-downgrade.
 
 These exist for screenshots, audits and export (see [09](09-build-test-ship.md)). They are also the reason scenes must be functions of their state.
 

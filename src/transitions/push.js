@@ -18,8 +18,10 @@ export default {
         vec2 d = vUv - uC; vec3 a = vec3(0.), b = vec3(0.);
         if (uBlur < .0008) { a = texture(tA, vUv).rgb; b = texture(tB, vUv).rgb; }
         else {
+          // A per-pixel random offset turns 14 visible copies into fine noise that the grain hides.
+          float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + uTime) * 43758.5453);
           for (int i = 0; i < 14; i++) {
-            float k = float(i) / 13.;
+            float k = (float(i) + j) / 14.;
             vec2 uv = uC + d * (1. - uBlur * k);
             a += texture(tA, uv).rgb; b += texture(tB, uv).rgb;
           }
@@ -30,7 +32,8 @@ export default {
       }`, { tA: null, tB: null, uMix: 0, uBlur: 0, uFlash: 0, uC: [0.5, 0.5] });
     const smooth = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
     return {
-      render({ A, B, p, out, b }) {
+      render({ A, B, p, out, b, time }) {
+        pass.u.uTime.value = Math.floor(time * 60) % 7;
         const strength = (b && b.def.push) || {};
         const blur = ctx.reduced ? 0 : (strength.blur ?? 0.16) * Math.pow(Math.sin(Math.PI * p), 1.4);
         const flash = ctx.reduced ? 0 : (strength.flash ?? 0) * Math.exp(-Math.pow((p - 0.5) / 0.13, 2));

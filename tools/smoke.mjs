@@ -40,8 +40,31 @@ await page.screenshot({ path: path.join(out, 'smoke-overview.png') });
 await page.locator('.over button').nth(count - 1).click(); await page.waitForTimeout(300); await settle();
 if ((await info()).index !== count - 1) errors.push('overview jump did not land');
 const hash = await page.evaluate(() => location.hash);
+
+// Interactive beats: a tap belongs to the scene (it must not advance), a drag reaches the scene and
+// lights up Next, and the Next button moves on.
+const inter = await page.evaluate(() => { const d = window.__deck; for (const s of d.scenes) for (let b = 0; b < s.beats.length; b++) if (s.interactive || s.beats[b].interactive) return { id: s.id, beat: b }; return null; });
+let interactive = 'none in this deck';
+if (inter) {
+  await page.evaluate(([id, beat]) => window.__deck.jump(id, beat), [inter.id, inter.beat]); await page.waitForTimeout(400); await settle();
+  await page.waitForFunction(() => window.__deck.interactive(), null, { timeout: 5000 });
+  const before = await info();
+  await page.mouse.click(640, 360); await page.waitForTimeout(300);
+  const afterTap = await info();
+  if (afterTap.scene !== before.scene || afterTap.beat !== before.beat) errors.push('a tap advanced during an interactive beat');
+  await page.mouse.move(500, 360); await page.mouse.down(); await page.mouse.move(700, 380, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(400);
+  if (!(await info()).touched) errors.push('a drag did not reach the interactive scene');
+  if (!(await page.locator('.nb.next').evaluate((b) => b.classList.contains('call')))) errors.push('Next did not light up after interacting');
+  await page.locator('.nb.next').click({ force: true }); await page.waitForTimeout(400); await settle(); // force: the button pulses, so it is never "stable"
+  const moved = await info();
+  if (moved.scene === before.scene && moved.beat === before.beat) errors.push('the Next button did not advance');
+  interactive = `${inter.id}:${inter.beat + 1} tap held, drag received, Next advanced`;
+}
+// No scene may have thrown while all of that ran.
+const st = await page.evaluate(() => window.__deck.state());
+for (const e of st.errors) errors.push('scene error: ' + e);
 await browser.close();
 
-console.log(`walked ${seen.length + 1} beats forward and back: ${seen.join(' ')}\noverview ${thumbs}/${count} thumbnails, hash after jump "${hash}"`);
+console.log(`walked ${seen.length + 1} beats forward and back: ${seen.join(' ')}\noverview ${thumbs}/${count} thumbnails, hash after jump "${hash}"\ninteractive: ${interactive}\n${st.calls} draw calls in the last frame, quality ${st.quality}, ${st.errors.length} scene errors`);
 if (errors.length) { console.log('\nProblems:\n' + [...new Set(errors)].map((e) => '  ' + e).join('\n')); process.exit(1); }
 console.log('smoke test passed');

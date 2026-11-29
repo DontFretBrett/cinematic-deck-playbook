@@ -91,6 +91,17 @@ A different kind of motif, from the twelve-scene film in [13](13-lessons-from-a-
 
 Put every number the deck states in one object. The headline, the geometry and the speaker note all read from it, and a boot-time check fails if they disagree. When a figure is updated, the bar, the label and the sentence change together. (The film in [12](12-lessons-from-a-code-film.md) does this literally: the code typed on screen is executed, and the picture may read only the values it produces.)
 
+## Slow one small moment down
+
+The interactive film in [14](14-lessons-from-an-interactive-film.md) takes a single second, the time between sending a question and getting an answer, and spends fourteen scenes inside it. A clock in the corner crawls from 0.000 to 0.800 and then **stops** while the answer is written. Picking one small, real moment and stretching it gives a talk a natural order, a built-in instrument, and an ending (the moment completes).
+
+It also frames the technical story with a person: 3:07 AM, someone who cannot sleep; 3:08 AM, the same room. The explanation is the middle of a human story.
+
+## End with the viewer's turn
+
+Its last scene is black and silent, and then an input appears: whatever the viewer types is put through the process they just watched. For a deck, the equivalent is a final scene that takes something from the room, a number, a name, a question, and runs it through the idea. Say on screen what happens to what they type; the film's source notes that nothing is sent or stored.
+
+
 ## Open and close on the same image
 
 The reference deck returns to its white template. The film opens with a cursor that becomes the sun and ends with everything collapsing to a point that is the cursor. Decide the rhyme before building anything.

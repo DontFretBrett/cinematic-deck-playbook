@@ -38,7 +38,7 @@ const MAX_PIXELS = 2560 * 1600; // never shade more than this, whatever the disp
 const MAX_PIXELS_PHONE = 1.0e6;  // phones and tablets: a smaller budget, they are hot and slow
 const QUALITY_LEVELS = [1, 0.84, 0.7, 0.58];
 const media = (q) => typeof matchMedia !== 'undefined' && matchMedia(q).matches;
-const nullAudio = () => ({ unlock() {}, mute() {}, emit() {}, hit() {}, update() {}, quiet: false });
+const nullAudio = () => ({ unlock() {}, mute() {}, emit() {}, hit() {}, freeze() {}, update() {}, quiet: false });
 
 export const fade = {
   dur: 0.7,
@@ -67,6 +67,20 @@ export async function createDeck({ canvas, scenes, transitions = {}, headless = 
     overlay: () => createOverlay(gfx),
     sfx: (name, opts) => { if (!audio.quiet) audio.hit(name, opts); },
     asset: (name) => assets[name] || 'assets/' + name,
+    /** Scale a particle / instance count for the device: full on desktop, `floor` of it on phones. */
+    n: (count, floor = 0.42) => Math.max(1, Math.round(count * (mobile ? floor : 1))),
+    /**
+     * A DOM layer for one scene's own controls (a slider, a text field). Call it in create(); the deck
+     * shows it only while that scene is on screen and fades it with the transition.
+     */
+    panel(html = '') {
+      const d = document.createElement('div'); d.className = 'panel'; d.innerHTML = html; d.hidden = true; d.style.opacity = '0';
+      (document.getElementById('ui') || document.body).append(d);
+      if (gfx.owner) (gfx.owner.panels = gfx.owner.panels || []).push(d);
+      return d;
+    },
+    /** Tell the deck the viewer has played with an interactive scene: it lights up Next. */
+    interacted() { if (!touched) { touched = true; fire('interact'); } },
   };
 
   const A = gfx.target(), B = gfx.target(), OUT = gfx.target();
@@ -93,11 +107,19 @@ export async function createDeck({ canvas, scenes, transitions = {}, headless = 
         gfx.owner = this; // everything allocated in create() belongs to this scene
         let inst;
         try { inst = this.def.create(ctx); const pending = inst.init && inst.init(); gfx.owner = null; if (pending) await pending; }
+        catch (e) {
+          // One broken scene must not take the deck down: show a plain card in its place and carry on.
+          this.fail(e); gfx.owner = this;
+          const note = ctx.text(`Scene ${this.i + 1} (${this.def.id}) could not be built.`, { x: 960, y: 540, size: 44, font: 'body', align: 'center', valign: 'middle', color: '#c9ced8' });
+          const layer = ctx.overlay().add(note);
+          inst = { update() {}, render(target) { gfx.clear(target, 0x14161c); layer.render(target); } };
+        }
         finally { gfx.owner = null; }
         this.inst = inst; this.ready = true;
       })();
       return this._init;
     }
+    fail(e) { if (!this.err) { this.err = String((e && e.message) || e); console.error(`scene ${this.i + 1} (${this.def.id}) failed`, e); } }
     park(on) {
       if (!this.ready || headless || this.parked === on) return;
       this.parked = on; gfx.park(this, on);
@@ -121,9 +143,10 @@ export async function createDeck({ canvas, scenes, transitions = {}, headless = 
           s.p[i] = Math.max(0, s.p[i] - (dt / beats[i].dur) * 2.4); // Back un-plays, quickly
         }
       }
-      this.inst.update(s);
+      s.portrait = view.portrait;
+      try { this.inst.update(s); } catch (e) { this.fail(e); }
     }
-    render(target) { this.inst.render(target, this.s); }
+    render(target) { try { this.inst.render(target, this.s); } catch (e) { this.fail(e); } }
   }
 
   const runners = scenes.map((d, i) => new Runner(d, i));
@@ -137,6 +160,8 @@ export async function createDeck({ canvas, scenes, transitions = {}, headless = 
   };
 
   let cur = -1, trans = null, time = 0, auto = false, muted = false, black = 0, blackTarget = 0, queued = false;
+  let touched = false; // has the viewer played with the current interactive beat?
+  const testing = (typeof navigator !== 'undefined' && navigator.webdriver) || qs.has('test'); // automation: keep resolution steady
   let level = 0, quality = qs.get('q') ? +qs.get('q') : QUALITY_LEVELS[0];
   const listeners = {};
   const fire = (evt, data) => (listeners[evt] || []).forEach((fn) => fn(data));
@@ -200,7 +225,9 @@ export async function createDeck({ canvas, scenes, transitions = {}, headless = 
       const r = runners[trans ? trans.to : cur];
       const b = r.def.beats[r.s.beat] || {};
       return { scene: r.def.id, index: r.i, count: runners.length, beat: r.s.beat, beats: r.s.n, title: r.def.title, notes: (r.def.notes || [])[r.s.beat] || '',
-        caption: b.caption || '', auto: auto, autoProgress: auto && !trans ? clamp01(r.s.since[r.s.beat] / ((b.delay || 0) + b.dur + (b.hold ?? 3))) : 0 };
+        caption: b.caption || '', auto: auto, interactive: interactive(), touched,
+        // "ready": this beat has played out, so it is a good moment to move on (the UI pulses Next)
+        ready: !trans && r.s.p[r.s.beat] >= 1 && r.s.since[r.s.beat] >= (b.delay || 0) + b.dur + 0.6 && !(r.i === runners.length - 1 && r.s.beat === r.s.n - 1), autoProgress: auto && !trans ? clamp01(r.s.since[r.s.beat] / ((b.delay || 0) + b.dur + (b.hold ?? 3))) : 0 };
     },
 
     /**
@@ -315,11 +342,30 @@ export async function createDeck({ canvas, scenes, transitions = {}, headless = 
     /** What is on screen right now, for tools. */
     state() {
       const r = runners[trans ? trans.to : cur], b = r.def.beats[r.s.beat];
-      return { scene: r.def.id, index: r.i, beat: r.s.beat, beats: r.s.n, p: r.s.p[r.s.beat], since: r.s.since[r.s.beat], dur: b.dur, delay: b.delay || 0, hold: b.hold ?? 3, transition: trans ? trans.name : null, tp: trans ? trans.p : 0, last: r.i === runners.length - 1 && r.s.beat === r.s.n - 1 };
+      return { scene: r.def.id, index: r.i, beat: r.s.beat, beats: r.s.n, p: r.s.p[r.s.beat], since: r.s.since[r.s.beat], dur: b.dur, delay: b.delay || 0, hold: b.hold ?? 3, transition: trans ? trans.name : null, tp: trans ? trans.p : 0, last: r.i === runners.length - 1 && r.s.beat === r.s.n - 1,
+        quality, ms: Math.round(ema * 1000), calls: gfx.r.info.render.calls, mobile, reduced, interactive: interactive(),
+        errors: runners.filter((x) => x.err).map((x) => `${x.def.id}: ${x.err}`) };
+    },
+    /** Is the viewer in charge right now? (an `interactive` scene or beat, and no transition running) */
+    interactive,
+    /** Forward a pointer event to the current scene. type: down | move | up | tap | wheel. Returns true if the scene took it. */
+    pointer(type, e, extra = {}) {
+      if (!interactive()) return false;
+      const r = runners[cur]; if (!r.inst.pointer) return false;
+      const rect = canvas.getBoundingClientRect(), px = e.clientX - rect.left, py = e.clientY - rect.top;
+      const evt = { type, nx: (px / rect.width) * 2 - 1, ny: -((py / rect.height) * 2 - 1), x: view.x0 + (px / rect.width) * view.w, y: view.y0 + (py / rect.height) * view.h, dx: 0, dy: 0, drag: false, ev: e, ...extra };
+      try { r.inst.pointer(evt, r.s); } catch (err) { r.fail(err); }
+      return true;
     },
     resize,
   };
   ctx.deck = deck;
+  function interactive() {
+    if (trans || cur < 0) return false;
+    const r = runners[cur], b = r.def.beats[r.s.beat];
+    return !!(r.def.interactive || (b && b.interactive));
+  }
+  deck.on('move', () => { touched = false; });
   const gl = gfx.gl;
 
   function finishTransition() {
@@ -398,6 +444,13 @@ export async function createDeck({ canvas, scenes, transitions = {}, headless = 
       }
     }
     audio.update(dt, { scene: cur >= 0 ? scenes[trans ? trans.to : cur].id : '', beat: cur >= 0 ? runners[trans ? trans.to : cur].s.beat : 0 });
+    // Scene panels: visible only for the scene on screen; in late on arrival, out early on leaving.
+    for (const r of runners) if (r.panels) {
+      let w = 0;
+      if (trans) { if (r.i === trans.to) w = clamp01((trans.p - 0.6) / 0.4); else if (r.i === trans.from) w = 1 - clamp01(trans.p / 0.3); }
+      else if (r.i === cur) w = 1;
+      for (const d of r.panels) { if (w <= 0) { if (!d.hidden) { d.hidden = true; d.style.opacity = '0'; } } else { if (d.hidden) d.hidden = false; d.style.opacity = String(w); } }
+    }
   }
 
   let ACC = null, RES = null, accum = null, resolve = null;
@@ -407,6 +460,7 @@ export async function createDeck({ canvas, scenes, transitions = {}, headless = 
 
   function compose() {
     if (cur < 0) return null;
+    gfx.r.info.reset();
     let src = A;
     if (trans) {
       const from = runners[trans.from], to = runners[trans.to];
@@ -436,7 +490,7 @@ export async function createDeck({ canvas, scenes, transitions = {}, headless = 
   function setLevel(l) { level = l; quality = QUALITY_LEVELS[l]; resize(); fire('quality', quality); }
   function govern(raw) {
     warmup += raw;
-    if (qs.get('q') || trans || warmup < 3 || raw > 0.2) return;
+    if (qs.get('q') || testing || trans || warmup < 3 || raw > 0.2) return;
     ema += (raw - ema) * 0.06;
     if (ema > 1 / 36) { slowT += raw; fastT = 0; if (slowT > 1.2 && level < QUALITY_LEVELS.length - 1) { failures[level]++; setLevel(level + 1); slowT = 0; ema = 1 / 48; } }
     else if (ema < 1 / 57) { fastT += raw; slowT = 0; if (fastT > 6 && level > 0 && failures[level - 1] < 3) { setLevel(level - 1); fastT = 0; } }

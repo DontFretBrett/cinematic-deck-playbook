@@ -35,11 +35,26 @@ body.idle .ctrl{opacity:0}
 .cb svg{width:22px;height:22px}
 .cb .on{display:none}.cb[aria-pressed=true] .on{display:inline}.cb[aria-pressed=true] .off{display:none}
 .ctrl .prog{position:absolute;left:8px;right:8px;bottom:-2px;height:2px;background:var(--sel);transform-origin:0 50%;transform:scaleX(0);transition:opacity .4s}
+.nav{position:absolute;left:calc(env(safe-area-inset-left,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);display:flex;align-items:center;gap:6px;opacity:.6;transition:opacity .3s}
+.nav:hover,.nav:focus-within{opacity:1}
+body.idle .nav{opacity:.25}
+.nb{all:unset;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:10px;color:var(--text);font-size:26px;line-height:1}
+.nb:hover{background:rgba(255,255,255,.1)}
+.nb:focus-visible{outline:2px solid var(--sel);outline-offset:1px}
+.nb:disabled{opacity:.25;cursor:default}
+.nb.call{color:var(--sel);animation:call 1.6s ease-in-out infinite}
+@keyframes call{50%{transform:translateX(4px)}}
+.ticks{display:flex;gap:4px}
+.ticks i{width:14px;height:2px;background:rgba(255,255,255,.22)}
+.ticks i.done{background:rgba(255,255,255,.6)}
+.ticks i.now{background:var(--sel)}
+.panel{position:absolute;inset:0;pointer-events:none;transition:opacity .2s}
+.panel>*{pointer-events:auto}
 .hint{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);transform:translateX(-50%);color:var(--dim);font-size:14px;opacity:0;transition:opacity 1.2s;pointer-events:none;white-space:nowrap}
 .hint.on{opacity:1}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
-@media (max-width:520px){.hint{white-space:normal;text-align:center;width:calc(100% - 32px)}}
-@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
+@media (max-width:520px){.hint{white-space:normal;text-align:center;width:calc(100% - 32px);bottom:calc(env(safe-area-inset-bottom,0px) + 64px)}}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}.nb.call{animation:none}}
 </style>
 <!--BODY-->
 <canvas id="stage" tabindex="0" aria-label="The presentation"></canvas>
